@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Open Library — Books by Author</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; margin: 24px; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; max-width: 1200px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+    label { display: block; font-size: 12px; color: #444; margin-bottom: 6px; }
+    input[type="text"], input[type="number"] {
+      padding: 10px; border-radius: 10px; border: 1px solid #ccc;
+      min-width: 260px;
+    }
+    input[type="number"] { min-width: 140px; }
+    button, .btn {
+      padding: 10px 14px; border-radius: 10px; border: 1px solid #333;
+      background: #111; color: #fff; cursor: pointer; text-decoration: none; display: inline-block;
+    }
+    .btn.secondary { background: #fff; color: #111; border-color: #bbb; }
+    .error { margin-top: 12px; padding: 10px; background: #ffecec; border: 1px solid #ffb3b3; border-radius: 10px; }
+    .muted { color: #666; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    th, td { text-align: left; border-bottom: 1px solid #eee; padding: 10px; vertical-align: top; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #555; }
+    .cover { width: 64px; height: auto; border-radius: 8px; border: 1px solid #eee; }
+    .checkbox { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; }
+    .spacer { flex: 1 1 auto; }
+    .pill {
+      display: inline-block; padding: 4px 8px; border: 1px solid #eee; border-radius: 999px;
+      font-size: 12px; color: #444; background: #fafafa;
+    }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h2>Open Library — Fetch Books by Author</h2>
+
+  <div class="card">
+    <form action="/search" method="get">
+      <div class="row">
+        <div>
+          <label>Author name</label>
+          <input type="text" name="author" value="{{ author }}" placeholder='e.g., "J.K. Rowling"' required />
+        </div>
+
+        <div>
+          <label>Limit (1–100)</label>
+          <input type="number" name="limit" value="{{ limit }}" min="1" max="100" />
+        </div>
+
+        <div>
+          <label>Page (starts at 1)</label>
+          <input type="number" name="page" value="{{ page }}" min="1" />
+        </div>
+
+        <div>
+          <label>Sort (optional)</label>
+          <input type="text" name="sort" value="{{ sort }}" placeholder="new / old / random / key" />
+        </div>
+
+        <div>
+          <label>Lang (optional)</label>
+          <input type="text" name="lang" value="{{ lang }}" placeholder="en / fr / hi ..." />
+        </div>
+
+        <div class="checkbox">
+          <input type="checkbox" id="include_description" name="include_description" value="1"
+                 {% if include_description %}checked{% endif %}/>
+          <label for="include_description" style="margin:0;">Include Description</label>
+        </div>
+
+        <div>
+          <button type="submit">Search</button>
+        </div>
+
+        {% if rows %}
+          <div>
+            <a class="btn secondary"
+               href="/download?author={{ author|urlencode }}&limit={{ limit }}&page={{ page }}&sort={{ sort|urlencode }}&lang={{ lang|urlencode }}&include_description={{ 1 if include_description else 0 }}">
+              Download CSV
+            </a>
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="muted" style="margin-top:10px;">
+        Flow: search author → get author OLID → query works via <span class="pill">q=author_key:&lt;OLID&gt;</span>.
+        Missing covers/descriptions show blank (no errors).
+      </div>
+    </form>
+
+    {% if error %}
+      <div class="error">{{ error }}</div>
+    {% endif %}
+
+    {% if resolved_author and num_found %}
+      <div class="muted" style="margin-top:12px;">
+        Resolved author: <b>{{ resolved_author }}</b> · Total matches: <b>{{ num_found }}</b> ·
+        Showing page <b>{{ page }}</b> ({{ rows|length }} results)
+      </div>
+
+      <div class="actions">
+        {% if page > 1 %}
+          <a class="btn secondary"
+             href="/search?author={{ author|urlencode }}&limit={{ limit }}&page={{ page-1 }}&sort={{ sort|urlencode }}&lang={{ lang|urlencode }}&include_description={{ 1 if include_description else 0 }}">
+            Prev
+          </a>
+        {% endif %}
+
+        {% if page * limit < num_found %}
+          <a class="btn secondary"
+             href="/search?author={{ author|urlencode }}&limit={{ limit }}&page={{ page+1 }}&sort={{ sort|urlencode }}&lang={{ lang|urlencode }}&include_description={{ 1 if include_description else 0 }}">
+            Next
+          </a>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if rows %}
+      <table>
+        <thead>
+          <tr>
+            <th>Author Name</th>
+            <th>Title</th>
+            <th>Published Year</th>
+            <th>Cover</th>
+            <th>Cover URL</th>
+            {% if include_description %}<th>Description</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+            <tr>
+              <td>{{ r.author_name }}</td>
+              <td>{{ r.title }}</td>
+              <td>{{ r.published_year }}</td>
+              <td>
+                {% if r.cover_url %}
+                  <img class="cover" src="{{ r.cover_url }}" alt="Cover" />
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if r.cover_url %}
+                  <a href="{{ r.cover_url }}" target="_blank">{{ r.cover_url }}</a>
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+              {% if include_description %}
+                <td>{{ r.description }}</td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% elif rows is not none and not error %}
+      <div class="muted" style="margin-top:16px;">No results to show.</div>
+    {% endif %}
+  </div>
+</body>
+</html>
